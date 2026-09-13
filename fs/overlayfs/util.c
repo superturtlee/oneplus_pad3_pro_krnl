@@ -200,10 +200,18 @@ bool ovl_dentry_weird(struct dentry *dentry)
 	if (!d_can_lookup(dentry) && !d_is_file(dentry) && !d_is_symlink(dentry))
 		return true;
 
+	/*
+	 * DCACHE_OP_HASH/DCACHE_OP_COMPARE are not in the mask: every dentry
+	 * of a casefold-CAPABLE filesystem carries them (generic_set_sb_d_ops
+	 * installs generic_ci_dentry_ops sb-wide when the on-disk casefold
+	 * feature is present, e.g. Android /data), yet those ops are exact
+	 * no-ops for directories without the per-directory S_CASEFOLD flag
+	 * (generic_ci_d_hash/generic_ci_d_compare check IS_CASEFOLDED first).
+	 * Actively casefolded layer roots are rejected at fsconfig time by
+	 * the IS_CASEFOLDED check in ovl_mount_dir_check().
+	 */
 	return dentry->d_flags & (DCACHE_NEED_AUTOMOUNT |
-				  DCACHE_MANAGE_TRANSIT |
-				  DCACHE_OP_HASH |
-				  DCACHE_OP_COMPARE);
+				  DCACHE_MANAGE_TRANSIT);
 }
 
 enum ovl_path_type ovl_path_type(struct dentry *dentry)

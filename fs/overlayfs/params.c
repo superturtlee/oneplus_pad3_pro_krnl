@@ -280,13 +280,19 @@ static int ovl_mount_dir_check(struct fs_context *fc, const struct path *path,
 		return invalfc(fc, "%s is not a directory", name);
 
 	/*
-	 * Root dentries of case-insensitive capable filesystems might
-	 * not have the dentry operations set, but still be incompatible
-	 * with overlayfs.  Check explicitly to prevent post-mount
-	 * failures.
+	 * Casefold-CAPABLE filesystems (Android /data is f2fs with the
+	 * on-disk casefold feature) install sb-wide CI dentry ops via
+	 * generic_set_sb_d_ops(), but generic_ci_d_hash/generic_ci_d_compare
+	 * stay byte-exact unless the looked-up parent directory carries the
+	 * per-directory S_CASEFOLD flag. A layer rooted at an un-flagged
+	 * directory therefore behaves exactly like a case-sensitive
+	 * filesystem and is safe to stack; only directories that actually
+	 * opt into case-insensitivity remain incompatible with overlay's
+	 * case-sensitive dcache assumptions.
 	 */
-	if (sb_has_encoding(path->mnt->mnt_sb))
-		return invalfc(fc, "case-insensitive capable filesystem on %s not supported", name);
+	if (sb_has_encoding(path->mnt->mnt_sb) &&
+	    IS_CASEFOLDED(d_inode(path->dentry)))
+		return invalfc(fc, "casefolded directory on %s not supported", name);
 
 	if (ovl_dentry_weird(path->dentry))
 		return invalfc(fc, "filesystem on %s not supported", name);
